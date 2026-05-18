@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=1920,initial-scale=1">
+<title>GHE Projektübersicht 2026</title>
+<!-- ============================================================
+     KONFIGURATION - Hier deinen OneDrive-Link eintragen
+     Anleitung wie der Link aussehen muss: siehe Setup-Anleitung
+     ============================================================ -->
+<script>
+const CONFIG = {
+  // OneDrive Direct-Download URL für die Excel-Datei.
+  // Solange leer, wird der eingebettete Demo-Datensatz verwendet.
+  EXCEL_URL: "https://greenhomenergygmbh873.sharepoint.com/:x:/s/GreenHomEnergy/IQBjPAv5WPe2T4yDiEjrKVFdATr4jBb4ffm2GBKqBC0eK5I&download=1",
+
+  // Standort für das Wetter (Kaiserslautern)
+  WEATHER_LAT: 49.4447,
+  WEATHER_LON: 7.7689,
+  WEATHER_CITY: "Kaiserslautern",
+
+  // Auto-Refresh-Intervall der Excel-Daten (in Minuten)
+  REFRESH_MINUTES: 10,
+
+  // Sheet-Name in der Excel
+  SHEET_NAME: "Projekte Jahresübersicht"
+};
+</script>
+
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+
+<style>
+  :root {
+    --ghe-green: #8BC34A;
+    --ghe-green-bright: #AEEA00;
+    --ghe-green-dark: #558B2F;
+    --bg-black: #0a0a0a;
+    --bg-dark: #161616;
+    --bg-card: #1e1e1e;
+    --bg-elevated: #252525;
+    --text-primary: #ffffff;
+    --text-secondary: #b0b0b0;
+    --text-muted: #707070;
+    --border: #2a2a2a;
+    --shadow: 0 4px 24px rgba(139, 195, 74, 0.08);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    width: 100%; height: 100%;
+    background: var(--bg-black);
+    color: var(--text-primary);
+    font-family: 'Segoe UI', 'Inter', system-ui, -apple-system, sans-serif;
+    overflow: hidden;
+  }
+
+  body {
+    display: grid;
+    grid-template-rows: auto auto 1fr auto;
+    gap: 18px;
+    padding: 22px 28px;
+  }
+
+  /* ============ HEADER ============ */
+  header {
+    display: grid;
+    grid-template-columns: auto 1fr auto auto;
+    align-items: center;
+    gap: 32px;
+    padding: 8px 4px;
+  }
+
+  .logo-wrap {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
+  /* Logo: SVG-Nachbau des Original-Firmenlogos (gerundete GHE-Buchstaben auf schwarz)
+     --> Falls du das Original-PNG einbauen willst:
+         1. Logo-Datei neben das HTML legen, z.B. "logo.png"
+         2. Den ganzen <svg>-Block durch <img src="logo.png" class="logo-img"> ersetzen */
+  .logo-svg {
+    height: 72px; width: auto;
+    filter: drop-shadow(0 0 20px rgba(139, 195, 74, 0.25));
+  }
+  .logo-img {
+    height: 72px; width: auto;
+  }
+  .company-name {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .company-name .top {
+    font-size: 26px; font-weight: 700; letter-spacing: 0.5px;
+  }
+  .company-name .sub {
+    font-size: 14px; color: var(--text-secondary); letter-spacing: 3px;
+    text-transform: uppercase;
+  }
+
+  .page-title {
+    text-align: center;
+  }
+  .page-title h1 {
+    font-size: 36px; font-weight: 800;
+    background: linear-gradient(135deg, var(--ghe-green-bright), var(--ghe-green));
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .page-title .subtitle {
+    font-size: 14px; color: var(--text-muted);
+    margin-top: 4px; letter-spacing: 2px; text-transform: uppercase;
+  }
+
+  .clock {
+    text-align: right;
+    display: flex; flex-direction: column;
+  }
+  .clock .time {
+    font-size: 48px; font-weight: 700; line-height: 1;
+    font-variant-numeric: tabular-nums;
+    color: var(--ghe-green-bright);
+  }
+  .clock .date {
+    font-size: 15px; color: var(--text-secondary);
+    margin-top: 6px;
+  }
+
+  .weather {
+    display: flex; align-items: center; gap: 14px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 12px 20px;
+    min-width: 200px;
+  }
+  .weather .icon { font-size: 42px; }
+  .weather .temp { font-size: 30px; font-weight: 700; line-height: 1; }
+  .weather .desc { font-size: 12px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 1px; }
+  .weather .city { font-size: 11px; color: var(--text-muted); }
+
+  /* ============ KPI ROW ============ */
+  .kpis {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 16px;
+  }
+  .kpi {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px 22px;
+    position: relative;
+    overflow: hidden;
+  }
+  .kpi::before {
+    content: ''; position: absolute; top:0; left:0;
+    width: 4px; height: 100%;
+    background: linear-gradient(180deg, var(--ghe-green-bright), var(--ghe-green-dark));
+  }
+  .kpi .label {
+    font-size: 12px; color: var(--text-secondary);
+    text-transform: uppercase; letter-spacing: 1.5px;
+    margin-bottom: 8px;
+  }
+  .kpi .value {
+    font-size: 38px; font-weight: 700;
+    color: var(--ghe-green-bright);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+  .kpi .unit { font-size: 18px; color: var(--text-secondary); margin-left: 6px; }
+  .kpi .delta { font-size: 12px; color: var(--text-muted); margin-top: 6px; }
+
+  /* ============ GANTT / TIMELINE ============ */
+  .timeline-section {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px 22px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .timeline-header {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 12px;
+  }
+  .timeline-header h2 {
+    font-size: 18px; font-weight: 700; letter-spacing: 0.5px;
+  }
+  .timeline-header .legend {
+    display: flex; gap: 16px; font-size: 11px; color: var(--text-secondary);
+  }
+  .legend-dot {
+    display: inline-block; width: 12px; height: 12px; border-radius: 3px;
+    margin-right: 6px; vertical-align: middle;
+  }
+  .legend-freiland { background: var(--ghe-green); }
+  .legend-flachdach { background: #4FC3F7; }
+  .legend-carport { background: #FFB74D; }
+  .legend-speicher { background: #BA68C8; }
+  .legend-other { background: #78909C; }
+
+  .gantt-wrap {
+    flex: 1;
+    overflow: hidden;
+    position: relative;
+  }
+  .gantt {
+    display: grid;
+    grid-template-columns: 200px repeat(52, 1fr);
+    gap: 2px;
+    align-items: stretch;
+    font-size: 11px;
+  }
+  .gantt .head {
+    position: sticky; top: 0;
+    background: var(--bg-elevated);
+    padding: 6px 4px;
+    text-align: center;
+    color: var(--text-secondary);
+    font-size: 10px;
+    font-weight: 600;
+    border-radius: 4px;
+  }
+  .gantt .head.current {
+    background: var(--ghe-green);
+    color: #000;
+    font-weight: 800;
+  }
+  .gantt .label-cell {
+    padding: 6px 10px;
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    font-size: 11px;
+    font-weight: 600;
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .gantt .cell {
+    background: rgba(255,255,255,0.02);
+    height: 22px;
+    border-radius: 3px;
+  }
+  .gantt .cell.current-week {
+    background: rgba(139, 195, 74, 0.08);
+  }
+  .gantt .bar {
+    height: 22px;
+    border-radius: 3px;
+    display: flex;
+    align-items: center;
+    padding: 0 6px;
+    font-size: 9px;
+    color: #000;
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+  }
+  .bar-freiland { background: linear-gradient(90deg, var(--ghe-green-bright), var(--ghe-green)); }
+  .bar-flachdach { background: linear-gradient(90deg, #4FC3F7, #29B6F6); }
+  .bar-carport { background: linear-gradient(90deg, #FFB74D, #FFA726); }
+  .bar-speicher { background: linear-gradient(90deg, #BA68C8, #AB47BC); color: #fff; }
+  .bar-other { background: linear-gradient(90deg, #90A4AE, #78909C); color: #fff; }
+
+  /* ============ FOOTER STRIP ============ */
+  footer {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 16px;
+  }
+  .active-projects {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px 20px;
+  }
+  .active-projects h3 {
+    font-size: 13px; color: var(--text-secondary);
+    text-transform: uppercase; letter-spacing: 1.5px;
+    margin-bottom: 10px;
+  }
+  .active-list {
+    display: flex; gap: 12px;
+    overflow-x: hidden;
+    flex-wrap: nowrap;
+  }
+  .active-item {
+    flex: 1; min-width: 0;
+    background: var(--bg-elevated);
+    border-left: 3px solid var(--ghe-green);
+    padding: 8px 12px;
+    border-radius: 6px;
+  }
+  .active-item .name {
+    font-size: 13px; font-weight: 700;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .active-item .meta {
+    font-size: 11px; color: var(--text-secondary); margin-top: 4px;
+  }
+  .active-item .kwp {
+    font-size: 14px; color: var(--ghe-green-bright); font-weight: 700; margin-top: 2px;
+  }
+
+  .info-panel {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px 20px;
+    display: flex; flex-direction: column; justify-content: center;
+  }
+  .info-panel .row {
+    display: flex; justify-content: space-between;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+  }
+  .info-panel .row:last-child { border-bottom: none; }
+  .info-panel .row .key { color: var(--text-secondary); }
+  .info-panel .row .val { color: var(--ghe-green-bright); font-weight: 700; }
+
+  /* ============ STATUS ============ */
+  .status-dot {
+    display: inline-block; width: 8px; height: 8px;
+    border-radius: 50%; margin-right: 6px;
+    background: var(--ghe-green);
+    box-shadow: 0 0 8px var(--ghe-green);
+    animation: pulse 2s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo-wrap">
+    <!-- Original-Firmenlogo (aus PSD extrahiert, als Base64 PNG eingebettet,
+         damit das HTML selbstständig ohne externe Datei läuft). -->
+    <img class="logo-img" alt="GreenHomEnergy GmbH"
+         src="data:image/png;base64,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">
+    <div class="company-name">
+      <div class="top">GreenHomEnergy</div>
+      <div class="sub">GmbH</div>
+    </div>
+  </div>
+  <div class="page-title">
+    <h1>Projektübersicht 2026</h1>
+    <div class="subtitle"><span class="status-dot" id="status-dot"></span><span id="data-status">Daten werden geladen…</span></div>
+  </div>
+  <div class="weather" id="weather">
+    <div class="icon" id="weather-icon">☀️</div>
+    <div>
+      <div class="temp" id="weather-temp">--°</div>
+      <div class="desc" id="weather-desc">--</div>
+      <div class="city" id="weather-city">Kaiserslautern</div>
+    </div>
+  </div>
+  <div class="clock">
+    <div class="time" id="clock-time">--:--</div>
+    <div class="date" id="clock-date">--</div>
+  </div>
+</header>
+
+<div class="kpis">
+  <div class="kpi">
+    <div class="label">Gesamt geplant</div>
+    <div class="value" id="kpi-total-kwp">--<span class="unit">MWp</span></div>
+    <div class="delta" id="kpi-total-projects">-- Projekte</div>
+  </div>
+  <div class="kpi">
+    <div class="label">Speicherkapazität</div>
+    <div class="value" id="kpi-total-kwh">--<span class="unit">MWh</span></div>
+    <div class="delta" id="kpi-storage-projects">-- mit Speicher</div>
+  </div>
+  <div class="kpi">
+    <div class="label">Aktuell aktiv (KW <span id="kpi-current-week">--</span>)</div>
+    <div class="value" id="kpi-active">--</div>
+    <div class="delta">laufende Baustellen</div>
+  </div>
+  <div class="kpi">
+    <div class="label">Abgeschlossen</div>
+    <div class="value" id="kpi-done">--</div>
+    <div class="delta" id="kpi-done-kwp">-- MWp installiert</div>
+  </div>
+  <div class="kpi">
+    <div class="label">Anstehend</div>
+    <div class="value" id="kpi-upcoming">--</div>
+    <div class="delta">Projekte in Planung</div>
+  </div>
+</div>
+
+<div class="timeline-section">
+  <div class="timeline-header">
+    <h2>Jahres-Timeline · Kalenderwochen</h2>
+    <div class="legend">
+      <span><i class="legend-dot legend-freiland"></i>Freiland</span>
+      <span><i class="legend-dot legend-flachdach"></i>Flachdach</span>
+      <span><i class="legend-dot legend-carport"></i>Carport</span>
+      <span><i class="legend-dot legend-speicher"></i>Speicher</span>
+      <span><i class="legend-dot legend-other"></i>Sonstiges</span>
+    </div>
+  </div>
+  <div class="gantt-wrap">
+    <div class="gantt" id="gantt"></div>
+  </div>
+</div>
+
+<footer>
+  <div class="active-projects">
+    <h3>🔧 Diese Woche aktiv</h3>
+    <div class="active-list" id="active-list">
+      <div style="color:var(--text-muted);font-size:13px">Keine aktiven Projekte diese Woche</div>
+    </div>
+  </div>
+  <div class="info-panel">
+    <div class="row"><span class="key">Datenquelle</span><span class="val" id="info-source">Demo-Daten</span></div>
+    <div class="row"><span class="key">Letzte Aktualisierung</span><span class="val" id="info-updated">--</span></div>
+    <div class="row"><span class="key">Nächste Aktualisierung</span><span class="val" id="info-next">in -- Min</span></div>
+    <div class="row"><span class="key">Standort Wetter</span><span class="val">Kaiserslautern</span></div>
+  </div>
+</footer>
+
+<script>
+// ============================================================
+// EINGEBETTETE DEMO-DATEN (Fallback wenn kein OneDrive-Link)
+// ============================================================
+const DEMO_DATA = [
+  {projekt:"P26010_Boddin", kwp:83000, kwh:null, startKW:32, dauer:42, art:"Freiland", leistung:"komplett", kommentar:"mit Straßenbau"},
+  {projekt:"P24123_Decathlon Weiterstadt", kwp:200, kwh:null, startKW:28, dauer:2, art:"Freiland", leistung:"komplett", kommentar:""},
+  {projekt:"P26037_Güssing Tracker", kwp:8600, kwh:null, startKW:24, dauer:6, art:"Freiland", leistung:"nur DC", kommentar:""},
+  {projekt:"P26011_Theiss Umbau Waldmohr", kwp:1000, kwh:null, startKW:21, dauer:4, art:"Flachdach", leistung:"nur DC", kommentar:"Subler: Venja"},
+  {projekt:"P23097_An der Beek", kwp:500, kwh:800, startKW:40, dauer:4, art:"Flachdach", leistung:"komplett", kommentar:"mit Grünspeicher"},
+  {projekt:"P26042_Tholey", kwp:8000, kwh:10000, startKW:26, dauer:6, art:"Freiland", leistung:"komplett", kommentar:"mit Grünspeicher"},
+  {projekt:"P26041_Marpingen", kwp:7000, kwh:7500, startKW:26, dauer:6, art:"Freiland", leistung:"komplett", kommentar:"mit Grünspeicher"},
+  {projekt:"P26048_Buchholz", kwp:9000, kwh:10000, startKW:24, dauer:6, art:"Freiland", leistung:"komplett", kommentar:"mit Grünspeicher"},
+  {projekt:"P26040_Dortmund", kwp:12000, kwh:15000, startKW:34, dauer:8, art:"Freiland", leistung:"komplett", kommentar:"mit Grünspeicher"},
+  {projekt:"P25198_Munster", kwp:16000, kwh:20000, startKW:38, dauer:12, art:"Freiland", leistung:"komplett", kommentar:"mit Grünspeicher"},
+  {projekt:"P26020_Decathon Oberhausen", kwp:300, kwh:null, startKW:31, dauer:4, art:"Flachdach", leistung:"komplett", kommentar:""},
+  {projekt:"P24122_Decathlon Herne", kwp:300, kwh:null, startKW:27, dauer:2, art:"Flachdach", leistung:"komplett", kommentar:""},
+  {projekt:"P25020_MAPEI", kwp:1000, kwh:null, startKW:29, dauer:4, art:"Flachdach", leistung:"komplett", kommentar:""},
+  {projekt:"P24070_Saarhartmetal", kwp:800, kwh:null, startKW:26, dauer:3, art:"Freiland", leistung:"nur DC", kommentar:"mit Grünspeicher"},
+  {projekt:"P25067_Fussballstadion Socom", kwp:600, kwh:null, startKW:21, dauer:2, art:"Carport", leistung:"nur DC", kommentar:""},
+  {projekt:"P25197_WLS Steinhagen", kwp:1000, kwh:null, startKW:41, dauer:4, art:"Flachdach", leistung:"komplett", kommentar:""},
+  {projekt:"P26022_Deponie Wels (EWW)", kwp:1200, kwh:null, startKW:25, dauer:3, art:"Freiland", leistung:"nur DC", kommentar:""},
+  {projekt:"P25016_Nettethal", kwp:17000, kwh:20000, startKW:47, dauer:12, art:"Freiland", leistung:"komplett", kommentar:"mit Grünspeicher"},
+  {projekt:"P25176_Neuhofen_EWW", kwp:3200, kwh:null, startKW:27, dauer:6, art:"Freiland", leistung:"nur DC", kommentar:""}
+];
+
+// ============================================================
+// HELPERS
+// ============================================================
+function getISOWeek(date) {
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(),0,1));
+  return Math.ceil((((d - yearStart) / 86400000) + 1)/7);
+}
+
+function categoryClass(art) {
+  if (!art) return 'other';
+  const a = art.toLowerCase();
+  if (a.includes('freiland')) return 'freiland';
+  if (a.includes('flachdach')) return 'flachdach';
+  if (a.includes('carport')) return 'carport';
+  if (a.includes('speicher') || a.includes('grünspeicher') || a.includes('gruenspeicher')) return 'speicher';
+  return 'other';
+}
+
+function formatNumber(n, dec=1) {
+  if (n == null || isNaN(n)) return '--';
+  if (n >= 1000) return (n/1000).toFixed(dec).replace('.',',');
+  return n.toString();
+}
+
+// ============================================================
+// CLOCK
+// ============================================================
+function updateClock() {
+  const now = new Date();
+  const t = now.toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'});
+  const d = now.toLocaleDateString('de-DE', {weekday:'long', day:'2-digit', month:'long', year:'numeric'});
+  document.getElementById('clock-time').textContent = t;
+  document.getElementById('clock-date').textContent = d + ' · KW ' + getISOWeek(now);
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ============================================================
+// WEATHER (Open-Meteo - keine API-Key nötig)
+// ============================================================
+const WEATHER_ICONS = {
+  0:'☀️', 1:'🌤️', 2:'⛅', 3:'☁️',
+  45:'🌫️', 48:'🌫️',
+  51:'🌦️', 53:'🌦️', 55:'🌦️',
+  61:'🌧️', 63:'🌧️', 65:'🌧️',
+  71:'🌨️', 73:'🌨️', 75:'❄️',
+  80:'🌦️', 81:'🌧️', 82:'⛈️',
+  95:'⛈️', 96:'⛈️', 99:'⛈️'
+};
+const WEATHER_DESC = {
+  0:'Klar', 1:'Heiter', 2:'Bewölkt', 3:'Bedeckt',
+  45:'Nebel', 48:'Nebel',
+  51:'Nieselregen', 53:'Niesel', 55:'Niesel',
+  61:'Regen', 63:'Regen', 65:'Starkregen',
+  71:'Schnee', 73:'Schnee', 75:'Schnee',
+  80:'Schauer', 81:'Regen', 82:'Starkregen',
+  95:'Gewitter', 96:'Gewitter', 99:'Gewitter'
+};
+
+async function loadWeather() {
+  try {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${CONFIG.WEATHER_LAT}&longitude=${CONFIG.WEATHER_LON}&current_weather=true&timezone=Europe/Berlin`;
+    const r = await fetch(url);
+    const j = await r.json();
+    const cw = j.current_weather;
+    document.getElementById('weather-temp').textContent = Math.round(cw.temperature) + '°';
+    document.getElementById('weather-icon').textContent = WEATHER_ICONS[cw.weathercode] || '🌡️';
+    document.getElementById('weather-desc').textContent = WEATHER_DESC[cw.weathercode] || '';
+  } catch(e) {
+    document.getElementById('weather-temp').textContent = '--°';
+  }
+}
+loadWeather();
+setInterval(loadWeather, 15*60*1000);
+
+// ============================================================
+// EXCEL LOADING
+// ============================================================
+async function loadExcel() {
+  if (!CONFIG.EXCEL_URL) {
+    document.getElementById('data-status').textContent = 'Demo-Modus (kein OneDrive-Link konfiguriert)';
+    document.getElementById('status-dot').style.background = '#4FC3F7';
+    document.getElementById('status-dot').style.boxShadow = '0 0 8px #4FC3F7';
+    document.getElementById('info-source').textContent = 'Demo-Modus';
+    return DEMO_DATA;
+  }
+  try {
+    document.getElementById('data-status').textContent = 'Lade Excel von OneDrive…';
+    const resp = await fetch(CONFIG.EXCEL_URL, {cache: 'no-store'});
+    if (!resp.ok) throw new Error('HTTP '+resp.status);
+    const buf = await resp.arrayBuffer();
+    const wb = XLSX.read(buf, {type:'array'});
+    const ws = wb.Sheets[CONFIG.SHEET_NAME] || wb.Sheets[wb.SheetNames[1]] || wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(ws, {header:1, defval:null});
+
+    const projects = [];
+    for (let i=4; i<rows.length; i++) {
+      const r = rows[i];
+      if (!r) continue;
+      const name = r[1];
+      if (!name || (typeof name === 'string' && (name.toLowerCase().includes('gesamt') || name.toLowerCase().includes('summe')))) continue;
+      projects.push({
+        projekt: name,
+        kwp: typeof r[2] === 'number' ? r[2] : null,
+        kwh: typeof r[3] === 'number' ? r[3] : null,
+        startKW: typeof r[4] === 'number' ? r[4] : null,
+        dauer: typeof r[5] === 'number' ? r[5] : null,
+        subler: r[6] || null,
+        abnahme: r[7] || null,
+        art: r[8] || '',
+        leistung: r[9] || '',
+        kommentar: r[10] || ''
+      });
+    }
+    document.getElementById('data-status').textContent = 'Live · OneDrive';
+    document.getElementById('status-dot').style.background = 'var(--ghe-green)';
+    document.getElementById('status-dot').style.boxShadow = '0 0 8px var(--ghe-green)';
+    document.getElementById('info-source').textContent = 'OneDrive ✓';
+    return projects;
+  } catch(e) {
+    console.error('Excel load failed:', e);
+    document.getElementById('data-status').textContent = '⚠️ OneDrive nicht erreichbar – Demo-Daten';
+    document.getElementById('status-dot').style.background = '#FFA726';
+    document.getElementById('status-dot').style.boxShadow = '0 0 8px #FFA726';
+    document.getElementById('info-source').textContent = 'Fehler – Demo';
+    return DEMO_DATA;
+  }
+}
+
+// ============================================================
+// RENDER
+// ============================================================
+function renderDashboard(projects) {
+  const now = new Date();
+  const currentKW = getISOWeek(now);
+  document.getElementById('kpi-current-week').textContent = currentKW;
+
+  // KPIs
+  const totalKwp = projects.reduce((s,p) => s + (p.kwp || 0), 0);
+  const totalKwh = projects.reduce((s,p) => s + (p.kwh || 0), 0);
+  const withStorage = projects.filter(p => p.kwh && p.kwh > 0).length;
+  const active = projects.filter(p => p.startKW && p.dauer && currentKW >= p.startKW && currentKW < p.startKW + p.dauer);
+  const done = projects.filter(p => p.startKW && p.dauer && currentKW >= p.startKW + p.dauer);
+  const doneKwp = done.reduce((s,p) => s + (p.kwp || 0), 0);
+  const upcoming = projects.filter(p => p.startKW && currentKW < p.startKW);
+
+  document.getElementById('kpi-total-kwp').innerHTML = formatNumber(totalKwp) + '<span class="unit">MWp</span>';
+  document.getElementById('kpi-total-kwh').innerHTML = formatNumber(totalKwh) + '<span class="unit">MWh</span>';
+  document.getElementById('kpi-total-projects').textContent = projects.length + ' Projekte';
+  document.getElementById('kpi-storage-projects').textContent = withStorage + ' mit Speicher';
+  document.getElementById('kpi-active').textContent = active.length;
+  document.getElementById('kpi-done').textContent = done.length;
+  document.getElementById('kpi-done-kwp').textContent = formatNumber(doneKwp) + ' MWp installiert';
+  document.getElementById('kpi-upcoming').textContent = upcoming.length;
+
+  // Gantt
+  const gantt = document.getElementById('gantt');
+  gantt.innerHTML = '';
+  // Header row
+  const head0 = document.createElement('div');
+  head0.className = 'head';
+  head0.style.background = 'transparent';
+  head0.textContent = 'Projekt';
+  gantt.appendChild(head0);
+  for (let kw=1; kw<=52; kw++) {
+    const h = document.createElement('div');
+    h.className = 'head' + (kw === currentKW ? ' current' : '');
+    h.textContent = kw;
+    gantt.appendChild(h);
+  }
+
+  // Project rows - sort: active first, then upcoming, then done
+  const sorted = [...projects].sort((a,b) => {
+    const aSt = a.startKW || 99;
+    const bSt = b.startKW || 99;
+    return aSt - bSt;
+  });
+
+  // Limit rows so it fits on screen (TV)
+  const maxRows = 18;
+  sorted.slice(0, maxRows).forEach(p => {
+    const label = document.createElement('div');
+    label.className = 'label-cell';
+    label.textContent = p.projekt;
+    label.title = p.projekt;
+    gantt.appendChild(label);
+
+    const cat = categoryClass(p.art);
+    let barPlaced = false;
+    for (let kw=1; kw<=52; kw++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell' + (kw === currentKW ? ' current-week' : '');
+
+      if (!barPlaced && p.startKW && p.dauer && kw === p.startKW) {
+        const bar = document.createElement('div');
+        bar.className = 'bar bar-' + cat;
+        const span = Math.min(p.dauer, 52 - p.startKW + 1);
+        cell.style.gridColumn = `span ${span}`;
+        bar.textContent = p.kwp ? (p.kwp >= 1000 ? (p.kwp/1000).toFixed(1).replace('.',',') + ' MWp' : p.kwp + ' kWp') : '';
+        cell.appendChild(bar);
+        cell.classList.remove('current-week');
+        gantt.appendChild(cell);
+        kw += span - 1;
+        barPlaced = true;
+        continue;
+      }
+      gantt.appendChild(cell);
+    }
+  });
+
+  // Active projects strip
+  const list = document.getElementById('active-list');
+  list.innerHTML = '';
+  if (active.length === 0) {
+    list.innerHTML = '<div style="color:var(--text-muted);font-size:13px;padding:8px">Aktuell keine aktiven Baustellen in dieser KW</div>';
+  } else {
+    active.slice(0, 4).forEach(p => {
+      const item = document.createElement('div');
+      item.className = 'active-item';
+      item.innerHTML = `
+        <div class="name">${p.projekt}</div>
+        <div class="kwp">${p.kwp ? formatNumber(p.kwp) + ' MWp' : '—'}</div>
+        <div class="meta">${p.art || ''} · ${p.leistung || ''}</div>
+      `;
+      list.appendChild(item);
+    });
+  }
+
+  // Info
+  document.getElementById('info-updated').textContent = new Date().toLocaleTimeString('de-DE');
+}
+
+// ============================================================
+// MAIN LOOP
+// ============================================================
+let nextRefresh = Date.now() + CONFIG.REFRESH_MINUTES*60*1000;
+
+async function refresh() {
+  const projects = await loadExcel();
+  renderDashboard(projects);
+  nextRefresh = Date.now() + CONFIG.REFRESH_MINUTES*60*1000;
+}
+
+function updateNextLabel() {
+  const mins = Math.max(0, Math.round((nextRefresh - Date.now()) / 60000));
+  document.getElementById('info-next').textContent = 'in ' + mins + ' Min';
+}
+setInterval(updateNextLabel, 30000);
+
+refresh();
+setInterval(refresh, CONFIG.REFRESH_MINUTES*60*1000);
+</script>
+</body>
+</html>
